@@ -135,13 +135,13 @@ const open=id=>{const i=ORDER.indexOf(id);return i===0||doneOf(ORDER[i-1])&&open
 /* ---------- 마이크 (가능하면 사용, 안 되면 버튼으로 대신) ---------- */
 let micOK=null,stream=null;
 async function getMic(){
-  if(micOK===false)return null;if(stream)return stream;
+  if(micOK===false)return null;if(stream&&stream.getAudioTracks().some(t=>t.readyState==='live'&&t.enabled&&!t.muted))return stream;stream=null;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true});micOK=true;return stream}
   catch(e){micOK=false;document.getElementById('micNote').textContent="마이크를 쓸 수 없어요. 브라우저 주소창 옆 🔒 또는 설정에서 마이크를 ‘허용’으로 바꾼 뒤 새로고침해 주세요. (그 전까지는 ‘따라 말했어요’ 버튼으로 셉니다)";return null}
 }
 async function record(sec,onTick,ctl){
   const s=await getMic();if(!s)return null;
-  const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(s),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
+  const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(s),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
   const buf=new Float32Array(an.fftSize),rec=new MediaRecorder(s),chunks=[];rec.ondataavailable=e=>chunks.push(e.data);rec.start();
   let voiced=0,frames=0;const t0=performance.now();
   await new Promise(res=>{const loop=()=>{an.getFloatTimeDomainData(buf);let r=0;for(const x of buf)r+=x*x;r=Math.sqrt(r/buf.length);frames++;if(r>0.03)voiced++;const p=(performance.now()-t0)/1000/sec;onTick&&onTick(Math.min(p,1));p<1&&!(ctl&&ctl.stop)?requestAnimationFrame(loop):res()};loop()});
@@ -302,7 +302,7 @@ async function submitK(k){if(!kBlob[k])return true;try{await upload('해석'+(k+
 let kShow=-1,kRec={},kBlob={},kBusy=false,kCtl=null,kFb={};
 function renderK(){
   panel.innerHTML=`<h2>${num("k")}단계 · 해석 녹음</h2><p class="how">영어 문장을 앞에서부터 끊어 읽으며 우리말 해석을 소리 내어 말하고 녹음해요. 녹음이 끝나면 해석을 보고 내 해석과 비교해요. ‘맞게 해석했어요’를 누르면 녹음이 원장님께 보내져요.</p>
-  <ul class="list" style="gap:10px">${S.map((x,k)=>{const sh=kShow===k||st.kOk[k];return `<li style="display:block;background:var(--sea2)">
+  <ul class="list" style="gap:10px">${S.map((x,k)=>{const sh=kShow===k||st.kOk[k]||!!kRec[k];return `<li style="display:block;background:var(--sea2)">
    <div style="display:flex;gap:8px"><span class="n">${k+1}</span><div style="flex:1">
    <div style="font-weight:600;font-size:17px">${esc(x.t)}</div>
    <div class="chunks">${CH[k].map((c,j)=>{const f=kFb[k]&&kFb[k].hits;const col=f?(f[j]?'box-shadow:inset 0 0 0 2px var(--ok)':'box-shadow:inset 0 0 0 2px var(--sun)'):'';return `<span class="chunk" style="background:var(--card);${col}"><b>${f?(f[j]?'✓ ':'? '):''}${esc(c[0])}</b><span class="${sh?'':'hid'}">${esc(c[1])}</span></span>`}).join('')}
@@ -312,7 +312,7 @@ function renderK(){
    <div class="row" style="margin-top:8px">
    ${st.kOk[k]?`<span class="msg good" style="align-self:center">✓ 확인 · 보냄</span>${kRec[k]?`<button class="ghost" data-a="mine" data-k="${k}" style="min-height:40px;background:var(--card)">내 해석 듣기</button>`:''}`
      :kBusy===k?`<button class="main" data-a="stop" data-k="${k}" style="min-height:40px;flex:0 1 auto">다 말했어요 ■</button>`
-     :kShow===k?`${kRec[k]?`<button class="ghost" data-a="mine" data-k="${k}" style="min-height:40px;background:var(--card)">내 해석 듣기</button>`:''}<button class="main" data-a="ok" data-k="${k}" style="min-height:40px;flex:0 1 auto">맞게 해석했어요 ✓</button><button class="ghost" data-a="rec" data-k="${k}" style="min-height:40px;background:var(--card)">다시 녹음</button>`
+     :(kShow===k||kRec[k])?`${kRec[k]?`<button class="ghost" data-a="mine" data-k="${k}" style="min-height:40px;background:var(--card)">내 해석 듣기</button>`:''}<button class="main" data-a="ok" data-k="${k}" style="min-height:40px;flex:0 1 auto">맞게 해석했어요 ✓</button><button class="ghost" data-a="rec" data-k="${k}" style="min-height:40px;background:var(--card)">다시 녹음</button>`
      :`<button class="main" data-a="rec" data-k="${k}" style="min-height:40px;flex:0 1 auto" ${kBusy!==false?'disabled':''}>🎙 해석 녹음하기</button>`}
    </div></div></div></li>`}).join('')}</ul>
   <p class="msg" id="kmsg"></p>
@@ -323,9 +323,10 @@ function renderK(){
     if(a==='stop'){if(kCtl)kCtl.stop=true;else{kBusy=false;kShow=k;renderK()}return}
     if(a==='ok'){b.disabled=true;kmsg.textContent='보내는 중…';const sent=await submitK(k);if(!sent){b.disabled=false;kmsg.textContent='녹음을 보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';return}st.kOk[k]=true;st.kSent[k]=!!kBlob[k];kShow=-1;delete kFb[k];save();drawSteps();renderK();return}
     if(a==='rec'){
-      kShow=-1;kBusy=k;kCtl={stop:false};delete kFb[k];renderK();const ear=listenKo();
+      kShow=-1;kBusy=k;kCtl={stop:false};delete kFb[k];delete kRec[k];delete kBlob[k];renderK();const ear=listenKo();
       const sec=Math.max(8,(S[k].e-S[k].s)*2.5+3),bar=()=>document.getElementById('kb'+k);
-      const r=await record(sec,p=>{const e=bar();if(e)e.style.width=p*100+'%'},kCtl);
+      let r;try{r=await record(sec,p=>{const e=bar();if(e)e.style.width=p*100+'%'},kCtl)}
+      catch(err){kCtl=null;kBusy=false;stream=null;try{await ear.stop()}catch(e){}renderK();document.getElementById('kmsg').textContent='녹음을 시작하지 못했어요. 한 번 더 눌러 주세요. 계속 안 되면 화면을 새로고침해 주세요.';return}
       kCtl=null;
       if(r===null){ear.stop(); /* 마이크를 못 쓰는 화면: 말하고 버튼으로 넘어가기 */
         renderK();document.getElementById('kmsg').textContent=`${k+1}번 문장을 소리 내어 해석한 뒤 ‘다 말했어요’를 눌러요. (마이크가 막혀 있어 녹음은 안 돼요)`;return}
