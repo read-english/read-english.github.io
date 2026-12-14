@@ -143,6 +143,7 @@ function bump(){EPOCH++;if(CTL)CTL.stop=true;CTL=null;au.pause();busy=false;runn
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&LES){flush();const was=busy||running||!!CTL;bump();if(was&&st)setTimeout(render,0)}});
 /* 자동 확인 기준 (0~1: 원문 단어 중 앱이 알아들은 비율) */
 const TH={s1:0.5,full:0.4,mem:0.6,voiced:0.45,shadow:0.2,tries:3};
+if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){TH.s1=0.4;TH.mem=0.5}
 
 /* ---------- 마이크 ---------- */
 let micOK=null,stream=null;
@@ -194,7 +195,7 @@ const listenKo=()=>listen('ko-KR');
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function capture(sec,onTick,mode){ /* mode: 'sr' 음성인식만, 'rec' 녹음만, 'both' */
   CTL={stop:false};const ctl=CTL;
-  if(mode==='sr'){const ear=listen('en-US');const t0=performance.now();
+  if(mode==='sr'){const ear=listen('en-US');if(capture.ready)capture.ready(false);await wait(900);if(ctl.stop){CTL=null;await ear.stop();return{r:{voicedSec:0,blob:null,url:null},said:null}}if(capture.ready)capture.ready(true);const t0=performance.now();
     await new Promise(res=>{const loop=()=>{const p=(performance.now()-t0)/1000/sec;onTick&&onTick(Math.min(p,1));p<1&&!ctl.stop?requestAnimationFrame(loop):res()};loop()});
     CTL=null;const said=await ear.stop();return{r:{voicedSec:said?1e9:0,blob:null,url:null},said}}
   const ear=mode==='both'?listen('en-US'):{stop:async()=>null};const r=await record(sec,onTick,ctl);CTL=null;const said=await ear.stop();return{r,said}}
@@ -256,7 +257,8 @@ function render1(){
     if(!ok){busy=false;$('go').disabled=false;msg.textContent='원음을 끝까지 듣지 않았어요. 다시 눌러 주세요.';pb.style.width='0';return}
     pb.style.background='';pb.style.width='0';msg.textContent='지금 따라 말해요! 🎙';
     const key=i,mode=pickMode(key);
-    const {r,said}=await capture(dur*1.5+1,p=>pb.style.width=p*100+'%',mode);
+    capture.ready=go=>{msg.textContent=go?'지금 따라 말해요! 🎙':'준비… (마이크 켜는 중)'};
+    const {r,said}=await capture(dur*1.8+1.5,p=>pb.style.width=p*100+'%',mode);capture.ready=null;
     if(tok!==EPOCH)return;busy=false;
     if(!r){$('go').disabled=false;return noMicMsg(msg)}
     if(r.url){lastRec=r.url;$('mine').disabled=false}
@@ -342,8 +344,8 @@ function render4(){
     if(busy)return;
     if(!await getMic())return noMicMsg(msg);
     busy=true;const tok=EPOCH;reveal=-1;render4();panel.querySelectorAll('[data-a]').forEach(z=>z.disabled=true);
-    const m=$('msg');m.className='msg';m.textContent=`${k+1}번 문장을 외워서 말해요… 🎙`;
-    const mode=pickMode('m'+k);const {r,said}=await capture((x.e-x.s)*1.8+1.5,null,mode);
+    const m=$('msg');m.className='msg';m.textContent=`${k+1}번 문장을 외워서 말해요… 🎙`;capture.ready=go=>{m.textContent=go?`${k+1}번 문장을 외워서 말해요… 🎙`:'준비… (마이크 켜는 중)'};
+    const mode=pickMode('m'+k);const {r,said}=await capture((x.e-x.s)*2+2,null,mode);capture.ready=null;
     if(tok!==EPOCH)return;busy=false;render4();const m2=$('msg');
     if(!r)return noMicMsg(m2);
     if(r.url)lastRec=r.url;
