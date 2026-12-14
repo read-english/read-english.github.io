@@ -148,7 +148,7 @@ const TH={s1:0.5,full:0.4,mem:0.6,voiced:0.45,shadow:0.2,tries:3};
 let micOK=null,stream=null;
 async function getMic(){
   if(stream&&stream.getAudioTracks().some(t=>t.readyState==='live'&&t.enabled&&!t.muted))return stream;stream=null;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});micOK=true;$('micNote').textContent='조용한 곳에서 해요. 🎙 마이크를 허용해 주세요.';return stream}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});micOK=true;$('micNote').textContent='조용한 곳에서 해요. 🎙 마이크를 허용해 주세요.';return stream}
   catch(e){micOK=false;$('micNote').textContent="마이크를 허용해야 숙제를 할 수 있어요. 주소창 옆 🔒(또는 설정 → 사파리/크롬 → 마이크)에서 ‘허용’으로 바꾼 뒤 새로고침해 주세요.";return null}
 }
 /* record: 녹음 + 목소리 길이 측정. env=true면 재생 위치별 마이크 크기를 모아 둠(스피커 소리 섞임 검사용) */
@@ -156,10 +156,10 @@ async function record(sec,onTick,ctl,env){
   const s=await getMic();if(!s)return null;
   const ctx=new (window.AudioContext||window.webkitAudioContext)(),src=ctx.createMediaStreamSource(s),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
   const buf=new Float32Array(an.fftSize),rec=new MediaRecorder(s),chunks=[];rec.ondataavailable=e=>chunks.push(e.data);rec.start();
-  let voiced=0,frames=0;const t0=performance.now(),pts=[];
-  await new Promise(res=>{const loop=()=>{an.getFloatTimeDomainData(buf);let r=0;for(const x of buf)r+=x*x;r=Math.sqrt(r/buf.length);frames++;if(r>0.03)voiced++;if(env&&!au.paused)pts.push([au.currentTime,r]);const p=(performance.now()-t0)/1000/sec;onTick&&onTick(Math.min(p,1));p<1&&!(ctl&&ctl.stop)?requestAnimationFrame(loop):res()};loop()});
+  let voiced=0,frames=0;const t0=performance.now(),pts=[],rs=[];
+  await new Promise(res=>{const loop=()=>{an.getFloatTimeDomainData(buf);let r=0;for(const x of buf)r+=x*x;r=Math.sqrt(r/buf.length);frames++;rs.push(r);if(env&&!au.paused)pts.push([au.currentTime,r]);const p=(performance.now()-t0)/1000/sec;onTick&&onTick(Math.min(p,1));p<1&&!(ctl&&ctl.stop)?requestAnimationFrame(loop):res()};loop()});
   const stopped=new Promise(r=>rec.onstop=r);rec.stop();await stopped;ctx.close();
-  const el=Math.min((performance.now()-t0)/1000,sec);const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});return{voicedSec:voiced/Math.max(frames,1)*el,blob,url:URL.createObjectURL(blob),pts};
+  const el=Math.min((performance.now()-t0)/1000,sec);{const so=rs.slice().sort((a,b)=>a-b),floor=so[Math.floor(so.length*0.2)]||0,thr=Math.max(0.008,Math.min(0.03,floor*3));voiced=rs.filter(x=>x>thr).length}const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});return{voicedSec:voiced/Math.max(frames,1)*el,blob,url:URL.createObjectURL(blob),pts};
 }
 /* 원음을 a~b까지 '끊김 없이' 끝까지 들어야 true. 멈춤·건너뛰기·화면 이동이면 false */
 function playSeg(a,b,onTick){const tok=EPOCH;return new Promise(res=>{let fin=false,last=a,started=false;
@@ -251,8 +251,11 @@ function render1(){
     if(tok!==EPOCH)return;busy=false;
     if(!r){$('go').disabled=false;return noMicMsg(msg)}
     lastRec=r.url;$('mine').disabled=false;
-    if(r.voicedSec<dur*0.4){$('go').disabled=false;msg.className='msg';msg.textContent='목소리가 잘 안 들렸어요. 조금 더 크게, 끝까지 말해 봐요.';return}
     const sc=said===null?null:recall(x.t,said);const key=i;
+    if(r.voicedSec<dur*0.3&&!(sc!==null&&sc>=TH.s1)){fails['v'+key]=(fails['v'+key]||0)+1;
+      if(fails['v'+key]<TH.tries){$('go').disabled=false;msg.className='msg';msg.textContent='목소리가 잘 안 들렸어요. 휴대폰을 입 가까이 대고, 조금 더 크게 끝까지 말해 봐요.';return}
+      fails['v'+key]=0;st.flag=(st.flag||0)+1;audit(`확인필요_문장${i+1}`,r.blob)}
+    else fails['v'+key]=0;
     if(sc!==null&&sc<TH.s1){fails[key]=(fails[key]||0)+1;
       if(fails[key]<TH.tries){$('go').disabled=false;msg.className='msg';msg.textContent=`문장을 다시 또박또박 따라 해 봐요. (앱이 들은 말: “${said||'…'}”)`;return}
       /* 3번 연속 못 알아들으면: 통과시키되 그 녹음을 원장님께 보냄 */
@@ -331,8 +334,9 @@ function render4(){
     const ear=listen('en-US');CTL={stop:false};const r=await record((x.e-x.s)*1.8+1.5,null,CTL);CTL=null;const said=await ear.stop();
     if(tok!==EPOCH)return;busy=false;render4();const m2=$('msg');
     if(!r)return noMicMsg(m2);
-    if(r.voicedSec<(x.e-x.s)*0.4){m2.textContent='목소리가 잘 안 들렸어요. 다시 말해 봐요.';return}
     lastRec=r.url;
+    const heard=said!==null&&recall(x.t,said)>=TH.mem;
+    if(r.voicedSec<(x.e-x.s)*0.3&&!heard){fails['mv'+k]=(fails['mv'+k]||0)+1;if(fails['mv'+k]<TH.tries){m2.textContent='목소리가 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말해 봐요.';return}fails['mv'+k]=0;st.flag=(st.flag||0)+1;audit(`확인필요_암기${k+1}`,r.blob)}
     if(peek[k]&&Date.now()-peek[k]<60000){m2.textContent='정답을 본 지 1분이 안 됐어요. 다른 문장을 먼저 하고 돌아와요.';return}
     const sc=said===null?null:recall(x.t,said);
     if(sc!==null&&sc<TH.mem){fails['m'+k]=(fails['m'+k]||0)+1;
