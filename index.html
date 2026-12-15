@@ -533,22 +533,25 @@ function render(){
 document.getElementById('reset').onclick=()=>{const b=document.getElementById('reset');if(b.dataset.c){bump();api({action:'reset',id:LES.id}).catch(()=>{});for(let k=0;k<S.length;k++){idbSet(kKey(k));idbSet(mKey(k))}st=fresh();mBlob={};kRec={};kBlob={};kFb={};save();b.textContent='처음부터 다시 (진행 기록 지우기)';delete b.dataset.c;render()}else{b.dataset.c=1;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요'}};
 /* ---------- 로그인 · 숙제 목록 · 불러오기 ---------- */
 const $=id=>document.getElementById(id);
-function chrome(inLesson){$('steps').hidden=!inLesson;$('reset').hidden=!inLesson;$('who').hidden=!ME;if(ME)$('whoName').textContent=ME.name}
+function chrome(inLesson){$('steps').hidden=!inLesson;$('reset').hidden=!(inLesson&&ME&&ME.admin);$('who').hidden=!ME;if(ME)$('whoName').textContent=ME.name}
+const INAPP=/KAKAOTALK|NAVER\(inapp|BAND\/|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp/i.test(navigator.userAgent);
+function inappNote(){if(!INAPP)return '';const kakao=/KAKAOTALK/i.test(navigator.userAgent);
+  return `<div class="msg" style="background:#fff4d6;border-radius:12px;padding:10px 12px;margin:0 0 12px">⚠️ 카톡·밴드 같은 앱 안에서 열면 녹음이 안 될 수 있어요. <b>${IOS?'사파리':'크롬'}</b>로 열어 주세요.${kakao?`<div class="row" style="margin-top:8px"><a class="main" style="text-decoration:none;text-align:center;padding:10px 14px;border-radius:12px" href="kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}">${IOS?'사파리':'크롬'}로 열기</a></div>`:'<div style="margin-top:4px;font-size:13px">오른쪽 위(또는 아래) ⋯ 메뉴 → ‘다른 브라우저로 열기’</div>'}</div>`}
 function showLogin(err){
   ME=null;LES=null;chrome(false);$('sub').textContent='이름과 번호로 들어와요';
-  panel.innerHTML=`<h2>들어가기</h2><p class="how">원장님께 받은 번호 4자리를 넣어요. 한 번 들어오면 이 기기에서는 다음부터 바로 열려요.</p>
+  panel.innerHTML=`${inappNote()}<h2>들어가기</h2><p class="how">원장님께 받은 번호 4자리를 넣어요. 한 번 들어오면 이 기기에서는 다음부터 바로 열려요.</p>
   <label class="field">이름<input id="lname" autocomplete="off"></label><label class="field">번호 4자리<input id="lpin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label><label style="display:flex;gap:6px;align-items:center;font-size:14px;color:var(--sub);margin:-4px 0 8px"><input type="checkbox" id="lkeep" checked> 내 기기예요 (다음부터 바로 열기)</label>
   <p class="err" id="lerr">${esc(err||'')}</p><div class="row"><button class="main" id="lgo">들어가기</button></div>`;
   const go=async()=>{const n=$('lname').value.trim(),p=$('lpin').value.trim();if(!n||!p){$('lerr').textContent='이름과 번호를 모두 넣어 주세요.';return}$('lgo').disabled=true;$('lerr').textContent='확인 중…';
-    try{ME={name:n,pin:p};const j=await api({action:'login'});ME.name=j.name;try{if($('lkeep').checked)localStorage.setItem('yg-me',JSON.stringify(ME));else{localStorage.removeItem('yg-me');sessionStorage.setItem('yg-me',JSON.stringify(ME))}}catch(e){}showLessons(j.lessons)}
+    try{ME={name:n,pin:p};const j=await api({action:'login'});ME.name=j.name;ME.admin=!!j.admin;try{if($('lkeep').checked)localStorage.setItem('yg-me',JSON.stringify(ME));else{localStorage.removeItem('yg-me');sessionStorage.setItem('yg-me',JSON.stringify(ME))}}catch(e){}showLessons(j.lessons)}
     catch(e){ME=null;$('lgo').disabled=false;$('lerr').textContent=e.message.includes('fetch')?'인터넷 연결을 확인해 주세요.':e.message}};
   $('lgo').onclick=go;$('lpin').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 async function showLessons(list){
   LES=null;au.pause();chrome(false);$('sub').textContent='오늘 할 숙제를 골라요';
-  if(!Array.isArray(list)){panel.innerHTML='<p class="how">숙제 목록을 불러오는 중…</p>';try{list=(await api({action:'login'})).lessons}catch(e){return showLogin(e.message)}}
+  if(!Array.isArray(list)){panel.innerHTML='<p class="how">숙제 목록을 불러오는 중…</p>';try{const j=await api({action:'login'});list=j.lessons;ME.admin=!!j.admin}catch(e){return showLogin(e.message)}}
   const prog=id=>{try{const v=JSON.parse(localStorage.getItem(`yg-${ME.name}-${id}`)||'null');return v?(v.reported?'완료 ✓':'하는 중'):''}catch(e){return ''}};
-  panel.innerHTML=`<h2>숙제 목록</h2><p class="how">원장님이 열어 둔 숙제예요.</p>${list.length?list.map(l=>`<button class="lesson" data-id="${esc(l.id)}"><span><small>${esc(l.unit)}</small><br><b>${esc(l.title)}</b></span><small>${prog(l.id)}</small></button>`).join(''):'<p class="how">지금 열린 숙제가 없어요.</p>'}
+  panel.innerHTML=`${inappNote()}<h2>숙제 목록</h2><p class="how">원장님이 열어 둔 숙제예요.</p>${list.length?list.map(l=>`<button class="lesson" data-id="${esc(l.id)}"><span><small>${esc(l.unit)}</small><br><b>${esc(l.title)}</b></span><small>${prog(l.id)}</small></button>`).join(''):'<p class="how">지금 열린 숙제가 없어요.</p>'}
   <button class="reset" id="logout">다른 이름으로 들어가기</button>`;
   panel.querySelectorAll('.lesson').forEach(b=>b.onclick=()=>openLesson(b.dataset.id));
   $('logout').onclick=()=>{try{localStorage.removeItem('yg-me');sessionStorage.removeItem('yg-me')}catch(e){}ME=null;showLogin()};
@@ -560,14 +563,17 @@ async function openLesson(id){
     LES=j.lesson;S=LES.S;CH=S.map(x=>x.ch);KW=S.map(x=>x.kw);W=LES.W;
     const bin=atob(a.b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
     au.src=URL.createObjectURL(new Blob([u8],{type:a.mime||'audio/mp4'}));au.load();ENV=null;makeEnv(u8);fails={};peek={};
-    await new Promise(r=>{if(au.readyState>=1)r();else{au.onloadedmetadata=r;setTimeout(r,4000)}});
+    await new Promise(r=>{if(au.readyState>=1)r();else{au.onloadedmetadata=r;setTimeout(r,8000)}});
+    if(!isFinite(au.duration)||au.duration<1)throw new Error('음원을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
     KEY=`yg-${ME.name}-${id}`;
     let local=null;try{local=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
     let remote=null;try{remote=j.progress?JSON.parse(j.progress):null}catch(e){}
+    if(j.progress==='RESET'){local=null;remote=null;try{localStorage.removeItem(KEY)}catch(e){}for(let k=0;k<S.length;k++){idbSet(kKey(k));idbSet(mKey(k))}}
     const ok=v=>v&&v.s1&&v.s1.length===S.length&&v.wOk&&v.wOk.length===W.length;
     const pick=[local,remote].filter(ok).sort((x,y)=>(y.t||0)-(x.t||0))[0];
     st=Object.assign(fresh(),pick||{});kRec={};kBlob={};kFb={};quiz=null;kShow=-1;reveal=-1;
     mBlob={};if(st.v>=2&&!st.mSent)for(let k=0;k<S.length;k++)if(st.s4[k]){const b=await idbGet(mKey(k));if(b)mBlob[k]=b;else st.s4[k]=false}
+    if(j.progress==='RESET'){save();flush()}
     for(let k=0;k<S.length;k++)if(st.kOk[k]&&!st.kSent[k]){const b=await idbGet(kKey(k));if(b){kBlob[k]=b;kRec[k]=URL.createObjectURL(b)}else st.kOk[k]=false}
     $('sub').textContent=`${LES.unit} · ${LES.title}`;chrome(true);render();
   }catch(e){panel.innerHTML=`<p class="err">${esc(e.message.includes('fetch')?'인터넷 연결을 확인해 주세요.':e.message)}</p><div class="row"><button class="ghost" id="list">숙제 목록</button></div>`;$('list').onclick=()=>showLessons()}
