@@ -142,7 +142,7 @@ let EPOCH=0,CTL=null;
 function bump(){EPOCH++;if(CTL)CTL.stop=true;CTL=null;au.pause();busy=false;running=false}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&LES){flush();const was=busy||running||!!CTL;bump();if(was&&st)setTimeout(render,0)}});
 /* 자동 확인 기준 (0~1: 원문 단어 중 앱이 알아들은 비율) */
-const TH={s1:0.55,mem:0.6,again:0.5,full:0.4,recite:0.5,passage:0.65,voiced:0.45,shadow:0.2,speaker:0.8,tries:3};
+const TH={s1:0.55,mem:0.6,again:0.5,full:0.4,recite:0.5,passage:0.65,part:0.5,voiced:0.45,shadow:0.2,speaker:0.8,tries:3};
 
 /* ---------- 마이크 ---------- */
 let micOK=null,stream=null;
@@ -191,12 +191,16 @@ function listen(lang){ /* {stop():Promise<string|null>} — 안 되는 기기면
 }
 const listenKo=()=>AI.on?{stop:async()=>null}:listen('ko-KR');
 /* ---------- 앱 안에 넣은 영어 음성인식 (asr 폴더) ----------
-   안드로이드 크롬과 아이폰·아이패드 사파리는 원래 쓰던 기기 음성인식을 그대로 씀.
+   안드로이드 크롬은 원래 쓰던 기기 음성인식을 그대로 씀.
    삼성 인터넷 등 다른 브라우저, 또는 기기 음성인식이 말을 못 받아 오는 경우에는 이것으로 바뀜.
    처음 한 번 약 60MB를 받고, 다음부터는 기기에 저장된 것을 씀. 목소리는 인식하려고 밖으로 보내지 않음 */
 const UA=navigator.userAgent,ANDROID=/Android/i.test(UA);
 const PLAINCHROME=/Chrome\//.test(UA)&&!/SamsungBrowser|EdgA|OPR\/|Whale|NAVER|KAKAOTALK|; wv\)|YaBrowser|MiuiBrowser|UCBrowser|DuckDuckGo|Brave|Version\/4/i.test(UA);
-const AI={on:!SR||(ANDROID&&!PLAINCHROME),w:null,p:0,state:'',ready:null,n:0,cb:{},bad:0,miss:0};
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* 앱 안 음성인식이 돌아가는 기기인지 (아이패드·아이폰은 16.4 이상) */
+const SIMD=(()=>{try{return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))}catch(e){return false}})();
+/* 아이폰·아이패드 사파리는 음성인식이 녹음·소리 재생과 부딪쳐 멈추는 문제가 있어 처음부터 앱 안 음성인식만 씀 */
+const AI={on:!SR||(ANDROID&&!PLAINCHROME)||(IOS&&SIMD),w:null,p:0,state:'',ready:null,n:0,cb:{},bad:0,miss:0};
 try{if(localStorage.getItem('yg-ai')==='1')AI.on=true}catch(e){}
 function aiLoad(){
   if(AI.ready)return AI.ready;AI.state='load';AI.p=0;
@@ -210,9 +214,12 @@ function aiDrop(){for(const k in AI.cb){AI.cb[k](null);delete AI.cb[k]}try{AI.w&
 function aiSwitch(said){if(said){AI.miss=0;return}if(AI.on||++AI.miss<2)return;AI.on=true;try{localStorage.setItem('yg-ai','1')}catch(e){}aiLoad()}
 /* 준비될 때까지 진행률을 보여 줌. 이미 준비돼 있으면 true, 기다렸으면 false(버튼을 다시 누르게 함: 기다린 뒤에는 소리 재생이 막힐 수 있음) */
 async function aiWait(msg){
-  if(AI.state==='ok')return true;const p=aiLoad();let on=true;
-  const show=()=>{if(!on)return;if(msg.isConnected)msg.textContent=`영어 듣기 준비 중… ${Math.round(AI.p*100)}% (처음 한 번만 받아요. 와이파이를 켜 주세요)`;setTimeout(show,300)};msg.className='msg';show();
-  const ok=await p;on=false;if(!ok)AI.bad++;if(msg.isConnected)msg.textContent=ok?'준비됐어요! 버튼을 다시 눌러 시작해요.':'영어 듣기를 준비하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';return false;
+  if(AI.state==='ok')return true;msg.className='msg';
+  if(!SIMD){msg.textContent=IOS?'이 기기는 iPadOS·iOS 16.4 이상이어야 해요. 설정 → 일반 → 소프트웨어 업데이트를 해 주세요.':'인터넷 앱이 오래되어 숙제를 할 수 없어요. 인터넷 앱을 업데이트해 주세요.';return false}
+  const p=aiLoad();let on=true;
+  const show=()=>{if(!on)return;if(msg.isConnected)msg.textContent=AI.p>=.99?'거의 다 됐어요! 조금만 기다려 주세요…':`영어 듣기 준비 중… ${Math.round(AI.p*100)}% (처음 한 번만 받아요. 와이파이를 켜 주세요)`;setTimeout(show,300)};msg.className='msg';show();
+  const ok=await p;on=false;if(!ok)AI.bad++;if(ok&&!IOS){msg.textContent='';return true} /* 아이폰·아이패드는 기다린 뒤 소리 재생이 막혀서 한 번 더 누르게 함 */
+  if(msg.isConnected)msg.textContent=ok?'준비됐어요! 버튼을 다시 눌러 시작해요.':'영어 듣기를 준비하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';return false;
 }
 /* 이 모델은 한 번에 약 9초까지만 들을 수 있음 → 9초 안쪽으로, 가장 조용한 곳에서 잘라 차례로 들음 */
 async function aiHear(blob){
@@ -243,7 +250,6 @@ async function toPcm(blob){
 /* 소리 → 알아들은 영어. 고장이면 null, 말이 없으면 '' */
 const aiPcm=pcm=>new Promise(res=>{const id=++AI.n,t=setTimeout(()=>{if(AI.cb[id]){delete AI.cb[id];res(null);aiDrop()}},45000);AI.cb[id]=v=>{clearTimeout(t);res(v)};if(AI.w)AI.w.postMessage({id,pcm},[pcm.buffer]);else AI.cb[id](null)});
 /* 아이폰 사파리는 음성인식과 녹음을 동시에 하면 녹음이 비는 경우가 많음 → 아이폰은 음성인식만 먼저 쓰고, 계속 안 되면 녹음으로 */
-const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function capture(sec,onTick,mode,pre,target,goal){ /* mode: 'sr' 음성인식만, 'rec' 녹음만, 'both' */
   CTL={stop:false};const ctl=CTL;
   if(mode==='sr'){const ear=listen('en-US');if(capture.ready)capture.ready(false);await wait(900);if(ctl.stop){CTL=null;await ear.stop();return{r:{voicedSec:0,blob:null,url:null},said:null}}if(capture.ready)capture.ready(true);const t0=performance.now();
@@ -286,6 +292,9 @@ const anyWord=(target,said)=>{const h=new Set(words(said));return words(target).
 function match(target,said){if(!said)return 0;const c=words(target).filter(w=>!STOP.has(w)).length,r=recall(target,said);
   const s=Math.max(0,sound(target,said))*(anyWord(target,said)?1:.75);
   return Math.max(c<=2&&r<1?0:r>=0.5?Math.max(r,.6):0,s)}
+/* 긴 말 속에서 이 문장이 들렸는지: 문장 길이만큼 창을 옮겨 가며 가장 비슷한 곳을 봄 */
+function heardIn(t,said){const h=words(said),n=words(t).length;let best=0;for(const len of [n,Math.ceil(n*1.3)])for(let i=0;i<Math.max(1,h.length-Math.floor(len/2));i++)best=Math.max(best,match(t,h.slice(i,i+len).join(' ')));return best}
+const missing=said=>S.map((x,k)=>heardIn(x.t,said)<TH.part?k:-1).filter(k=>k>=0);
 /* 스피커로 원음을 틀어 놓고 말하지 않는 경우 잡기: 마이크 소리가 원음과 '동시에(지연 없이)' 같이 움직이면 스피커 소리 */
 let ENV=null,ENV_DT=0.05;
 async function makeEnv(u8){try{const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,44100,44100);const ab=await ctx.decodeAudioData(u8.buffer.slice(0));const d=ab.getChannelData(0),n=Math.floor(ab.sampleRate*ENV_DT),out=[];for(let i=0;i+n<=d.length;i+=n){let r=0;for(let j=i;j<i+n;j++)r+=d[j]*d[j];out.push(Math.sqrt(r/n))}ENV=out}catch(e){ENV=null}}
@@ -336,11 +345,11 @@ function render1(){
   <div class="jua" style="color:var(--sub)">문장 ${i+1} / ${S.length}</div>
   <p class="sent">${esc(x.t)}</p><p class="ko">${esc(x.k)}</p>
   <div class="dots">${[0,1,2,3,4].map(k=>`<span class="dot ${k<c?'full':''}">${k<c?'✓':k+1}</span>`).join('')}</div>
-  <div class="bar"><i id="pb"></i></div><p class="msg" id="msg">${c>=5?'이 문장은 통과! 다음 문장으로 가요.':'준비되면 시작을 눌러요.'}</p>
+  <div class="bar"><i id="pb"></i></div><p class="msg" id="msg">${done1()?'문장별 연습 완료! 이제 자막 보며 전체 연습을 해요.':c>=5?'이 문장은 통과! 다음 문장으로 가요.':'준비되면 시작을 눌러요.'}</p>${done1()?'<div class="row" style="margin-top:10px"><button class="main" id="nextS">자막 전체 연습으로 →</button></div>':''}
   <div class="row" style="margin-top:10px"><button class="main" id="go">${c>=5?'한 번 더 연습':'▶ 듣고 따라 말하기'}</button><button class="ghost" id="mine" ${lastRec?'':'disabled'}>내 목소리 듣기</button></div>
   <div class="row" style="margin-top:8px"><button class="ghost" id="prev" ${i===0?'disabled':''}>← 이전 문장</button><button class="ghost" id="next" ${i===S.length-1?'disabled':''}>다음 문장 →</button></div>
   <ul class="list">${S.map((y,k)=>`<li class="${k===i?'now':''}"><span class="n">${k+1}</span><span class="t">${esc(y.t)}</span><span class="c">${st.s1[k]>=5?'✓ 통과':st.s1[k]+'/5'}</span></li>`).join('')}</ul>`;
-  const pb=$('pb'),msg=$('msg');
+  const pb=$('pb'),msg=$('msg');if($('nextS'))$('nextS').onclick=()=>{bump();st.stage=2;save();render()};
   $('prev').onclick=()=>{bump();st.cur--;save();render()};
   $('next').onclick=()=>{bump();st.cur++;save();render()};
   $('mine').onclick=()=>{if(lastRec)new Audio(lastRec).play().catch(()=>{})};
@@ -377,7 +386,7 @@ function render1(){
     st.s1[i]++;save();msg.className='msg good';msg.textContent='통과! 문장을 잘 따라 했어요.';
     await wait(900);if(tok!==EPOCH)return;afterPass();
   };
-  function afterPass(){if(st.s1[i]>=5&&i<S.length-1&&st.s1[i+1]<5)st.cur=i+1;render()}
+  function afterPass(){if(st.s1[i]>=5){const n=st.s1.findIndex((v,k)=>k>i&&v<5),m=n<0?st.s1.findIndex(v=>v<5):n;if(m>=0)st.cur=m}save();render()}
 }
 
 /* ---------- 전체 10회: 원음과 동시에 따라 말하기 (매 회 녹음·확인, 10회 중 1회는 원장님께) ---------- */
@@ -389,10 +398,11 @@ function renderFull(n){
   <p class="how">${hide?'글자 없이 소리만 듣고 동시에 따라 말해요.':'지금 나오는 문장이 표시돼요. 들으면서 동시에 따라 말해요.'} 앱이 매번 녹음해서 따라 했는지 확인해요. 녹음 중 일부는 원장님께 가요.</p>
   <div class="row" style="align-items:center;justify-content:space-between"><div><span class="big" id="cnt">${Math.min(cnt,10)}</span><span class="jua" style="color:var(--sub);font-size:20px"> / 10회</span></div>
   <button class="main" id="go" style="flex:0 1 220px">${cnt>=10?'▶ 한 번 더':'▶ 전체 듣고 따라 말하기'}</button></div>
-  <div class="bar"><i id="pb"></i></div><p class="msg" id="msg">${cnt>=10?`${num(n)}단계 완료! 다음 단계가 열렸어요.`:''}</p>
+  <div class="bar"><i id="pb"></i></div><p class="msg" id="msg">${cnt>=10?`${num(n)}단계 완료! 다음 단계가 열렸어요.`:''}</p><div class="row" id="nx" style="margin-top:10px" ${cnt>=10?'':'hidden'}><button class="main" id="nextS">${hide?'암기로':'무자막 전체 연습으로'} →</button></div>
   <ul class="list">${S.map((y,k)=>`<li class="${hide?'hide':''}" data-k="${k}"><span class="n">${k+1}</span><span class="t">${hide?'• • • • • • • • • •':esc(y.t)}</span></li>`).join('')}</ul>
   <p class="tip">이어폰 없이 해도 돼요. 원음에 맞춰 소리 내어, 조금 늦게 따라가며 말해요.</p>`;
   const pb=$('pb'),msg=$('msg'),lis=[...panel.querySelectorAll('.list li')];
+  $('nextS').onclick=()=>{bump();st.stage=n+1;save();render()};
   const mark=t=>lis.forEach((li,k)=>li.classList.toggle('now',t>=S[k].s-0.1&&t<S[k].e+0.6));
   $('go').onclick=async()=>{
     if(running)return;running=true;const tok=EPOCH;const g=$('go');g.disabled=true;
@@ -417,9 +427,9 @@ function renderFull(n){
     if(said===null){msg.textContent='확인하지 못했어요. 이번 회차는 세지 않았어요. 다시 해 주세요.';return}
     if(recall(all,said)<TH.full&&sound(all,said)<TH.passage){msg.textContent='문장을 말하는 소리가 잘 안 들렸어요. 영어 문장을 또렷하게 따라 말해야 1회로 세요.';return}
     st['s'+n]++;
-    if(hide&&st['s'+n]===st['pick'+n])audit(`${hide?'무자막':'자막'}_${st['s'+n]}회차`,r.blob).then(v=>{if(!v){st['retry'+n]=true;save()}});
+    if(hide&&st['s'+n]===st['pick'+n])audit(`${hide?'무자막':'자막'}_${st['s'+n]}회차`,r.blob).then(async v=>{if(!v){await idbSet(rKey(),r.blob);st.retry3=true;save()}});
     if(hide&&st.s3>=10&&!st.submitted){st.submitted=true}
-    save();drawSteps();$('cnt').textContent=Math.min(st['s'+n],10);
+    save();drawSteps();$('nx').hidden=st['s'+n]<10;$('cnt').textContent=Math.min(st['s'+n],10);
     msg.className='msg good';msg.textContent=st['s'+n]>=10?`${num(n)}단계 완료! 다음 단계가 열렸어요.`:`${st['s'+n]}회 완료!`;
     g.textContent=st['s'+n]>=10?'▶ 한 번 더':'▶ 전체 듣고 따라 말하기';
   };
@@ -448,12 +458,13 @@ function renderRecite(){
     busy=true;g.disabled=true;msg.textContent='잘 외웠는지 확인하는 중…';const said=await aiHear(r.blob);if(tok!==EPOCH)return;busy=false;
     const all=S.map(x=>x.t).join(' '),sc=said===null?-1:recall(all,said);
     if(sc<0||(sc<TH.recite&&sound(all,said)<TH.passage)){renderRecite();$('msg').textContent=sc<0?'확인하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.':'외운 문장이 충분히 들리지 않았어요. 1번부터 끝까지 또박또박 다시 말해 봐요.';return}
+    const mis=missing(said);if(mis.length>Math.floor(S.length/5)){renderRecite();$('msg').textContent=`${mis.map(k=>k+1).join(', ')}번 문장이 잘 안 들렸어요. 1번부터 끝까지 모두 외워 말해 봐요.`;return}
     reciteBlob=r.blob;send();
   };
 }
 
 /* ---------- 암기 확인: 한글 뜻 + 빈칸 보고 외워서 말하기 (앱이 확인) ---------- */
-let reveal=-1,peek={};
+let reveal=-1;
 function render4(){
   panel.innerHTML=`<h2>${num(4)}단계 · 암기 확인</h2><p class="how">한글 뜻과 빈칸 문장을 보고, 영어 문장 전체를 외워서 말해요. 앱이 듣고 맞게 말했는지 확인해요. 정답을 본 문장은 1분 뒤에 다시 말해야 통과돼요. 모두 통과하면 마지막으로 <b>전체를 한 번에 외워 말하기</b>가 있어요.</p>
   <ul class="list" style="gap:10px">${S.map((x,k)=>`<li style="display:block;background:var(--sea2)">
@@ -465,7 +476,7 @@ function render4(){
   <p class="msg" id="msg"></p>`;
   const msg=$('msg');
   panel.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const k=+b.dataset.k,x=S[k];
-    if(b.dataset.a==='ans'){bump();reveal=k;peek[k]=Date.now();render4();playSeg(x.s,x.e,null);return}
+    if(b.dataset.a==='ans'){bump();reveal=k;(st.peek||(st.peek={}))[k]=Date.now();save();render4();playSeg(x.s,x.e,null);return}
     if(busy)return;
     if(pickMode('m'+k)==='ai'&&AI.state!=='ok'){busy=true;const tk=EPOCH,ok=await aiWait(msg);if(tk!==EPOCH)return;busy=false;if(!ok)return}
     const mode=pickMode('m'+k),pre=null;
@@ -476,7 +487,7 @@ function render4(){
     const {r,said}=await capture(dur*2+2,null,mode,pre,x.t,need('m'+k,TH.mem));capture.think=null;
     if(tok!==EPOCH)return;busy=false;render4();const m2=$('msg');
     if(!r)return noMicMsg(m2);
-    if(peek[k]&&Date.now()-peek[k]<60000){m2.textContent='정답을 본 지 1분이 안 됐어요. 다른 문장을 먼저 하고 돌아와요.';return}
+    if(st.peek&&st.peek[k]&&Date.now()-st.peek[k]<60000){m2.textContent='정답을 본 지 1분이 안 됐어요. 다른 문장을 먼저 하고 돌아와요.';return}
     if(mode==='sr')aiSwitch(said);
     if(mode==='ai'&&said===null){m2.textContent='확인하지 못했어요. 다시 말해 주세요.';return}
     const sc=match(x.t,said);
@@ -534,6 +545,8 @@ function checkK(k,said){const n=norm(said);return KW[k].map(ws=>ws.some(w=>n.inc
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('yg',1);r.onupgradeneeded=()=>r.result.createObjectStore('b');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function idbSet(k,v){try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('b','readwrite'),s=t.objectStore('b');v===undefined?s.delete(k):s.put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}}
 async function idbGet(k){try{const d=await idb();return await new Promise(res=>{const r=d.transaction('b').objectStore('b').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)})}catch(e){return undefined}}
+const rKey=()=>`${KEY}-r`;
+async function sendRetry(){if(!st.retry3)return true;const b=await idbGet(rKey());if(b&&!await audit('무자막_다시보냄',b))return false;st.retry3=b?false:'lost';save();if(b)idbSet(rKey());return true}
 const kKey=k=>`${KEY}-k${k}`;
 async function mergeWav(blobs){
   const ac=new (window.AudioContext||window.webkitAudioContext)(),bufs=[];
@@ -577,7 +590,7 @@ function renderK(){
    <div style="display:flex;gap:8px"><span class="n">${k+1}</span><div style="flex:1">
    <div style="font-weight:600;font-size:17px">${esc(x.t)}</div>
    <div class="chunks">${CH[k].map((c,j)=>{const f=kFb[k]&&kFb[k].hits;const col=f?(f[j]?'box-shadow:inset 0 0 0 2px var(--ok)':'box-shadow:inset 0 0 0 2px var(--sun)'):'';return `<span class="chunk" style="background:var(--card);${col}"><b>${f?(f[j]?'✓ ':'? '):''}${esc(c[0])}</b><span class="${sh?'':'hid'}">${sh?esc(c[1]):'&nbsp;'.repeat(Math.min(24,c[1].length*2))}</span></span>`}).join('')}
-   ${kFb[k]?`<div class="fb" style="font-size:14px;margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--card)">${kFb[k].said===null?'제시된 해석과 비교해 보세요. 📩 내 해석 녹음은 원장님께 전송돼요.':kFb[k].said===''?'제시된 해석과 비교해 보세요. 📩 내 해석 녹음은 원장님께 전송돼요.':`<div style="color:var(--sub)">앱이 들은 말: “${esc(kFb[k].said)}”</div>${kFb[k].hits.every(Boolean)?'<b style="color:var(--ok)">덩어리 뜻이 모두 들어 있어요! 👍</b>':`<b>${kFb[k].hits.map((v,j)=>v?null:'‘'+esc(CH[k][j][1])+'’').filter(Boolean).join(', ')} 부분을 다시 확인해 볼까요?</b><div style="color:var(--sub);font-size:13px">앱이 잘못 알아들었을 수도 있어요. 맞게 말했다면 그대로 넘어가도 돼요.</div>`}`}</div>`:''}</div>
+   ${kFb[k]?`<div class="fb" style="font-size:14px;margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--card)">제시된 해석과 비교해 보세요. 📩 내 해석 녹음은 원장님께 전송돼요.${!kFb[k].said?'':`<div style="color:var(--sub)">앱이 들은 말: “${esc(kFb[k].said)}”</div>${kFb[k].hits.every(Boolean)?'<b style="color:var(--ok)">덩어리 뜻이 모두 들어 있어요! 👍</b>':`<b>${kFb[k].hits.map((v,j)=>v?null:'‘'+esc(CH[k][j][1])+'’').filter(Boolean).join(', ')} 부분을 다시 확인해 볼까요?</b><div style="color:var(--sub);font-size:13px">앱이 잘못 알아들었을 수도 있어요. 맞게 말했다면 그대로 넘어가도 돼요.</div>`}`}</div>`:''}</div>
    <div class="${sh?'':'hid'}" style="margin:6px 0 2px;font-size:15px">${sh?'→ '+esc(x.k):'&nbsp;'.repeat(30)}</div>
    <div class="bar" style="${kBusy===k?'':'display:none'}"><i id="kb${k}"></i></div>
    <div class="row" style="margin-top:8px">
@@ -587,11 +600,11 @@ function renderK(){
      :`<button class="main" data-a="rec" data-k="${k}" style="min-height:40px;flex:0 1 auto" ${kBusy!==false?'disabled':''}>🎙 해석 녹음하기</button>`}
    </div></div></div></li>`}).join('')}</ul>
   <p class="msg" id="kmsg"></p>
-  ${doneK()?'<p class="msg good">해석 확인 완료! 이제 문장별 쉐도잉을 시작해요.</p><div class="row"><button class="main" id="nextS">문장별 연습으로 →</button></div>':''}`;
+  ${doneK()?`<p class="msg good">해석 확인 완료! 이제 문장별 쉐도잉을 시작해요.</p><div class="row"><button class="main" id="nextS">문장별 연습으로 →</button>${allSent()?'':'<button class="ghost" id="kre">해석 녹음 다시 보내기</button>'}</div>`:''}`;
   const kmsg=document.getElementById('kmsg');
   async function sendNow(){const m=$('kmsg');if(m){m.className='msg';m.textContent=`해석 녹음 ${S.length}개를 한 파일로 묶어 원장님께 보내는 중…`}
     const ok=await sendAllK();const m2=$('kmsg');if(!m2)return;
-    if(ok){m2.className='msg good';m2.textContent='해석 녹음을 원장님께 보냈어요 ✓'}else{renderK();const m3=$('kmsg');m3.innerHTML='해석 녹음을 보내지 못했어요. <button class="ghost" data-a="resend" data-k="0" style="min-height:36px">다시 보내기</button>';m3.querySelector('button').onclick=sendNow}}
+    if(ok){m2.className='msg good';m2.textContent='해석 녹음을 원장님께 보냈어요 ✓';if($('kre'))$('kre').remove()}else{renderK();const m3=$('kmsg');m3.innerHTML='해석 녹음을 보내지 못했어요. <button class="ghost" data-a="resend" data-k="0" style="min-height:36px">다시 보내기</button>';m3.querySelector('button').onclick=sendNow}}
   panel.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const k=+b.dataset.k,a=b.dataset.a;
     if(a==='mine'){if(kRec[k])new Audio(kRec[k]).play().catch(()=>{});return}
     if(a==='stop'){if(kCtl)kCtl.stop=true;else{kBusy=false;kShow=k;renderK()}return}
@@ -614,6 +627,7 @@ function renderK(){
       renderK();document.getElementById('kmsg').textContent=`${k+1}번 해석 녹음 완료! 해석을 보고 내 해석과 비교해 봐요.`;
     }
   });
+  if($('kre'))$('kre').onclick=sendNow;
   const n=document.getElementById('nextS');if(n)n.onclick=()=>{st.stage=1;save();render()};
 }
 
@@ -621,14 +635,16 @@ function summary(){return{word:W.length?`${st.wFirst.filter(v=>v===true).length}
 function renderDone(){
   const d=new Date(),ds=`${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`,m=summary();
   panel.innerHTML=`<div class="done-card"><div class="big">🌏</div><h2 style="margin-top:8px">숙제 완료!</h2><p class="how" style="margin:0">${esc(ME.name)} · ${ds} · ${esc(LES.unit)} ${esc(LES.title)}</p>
-  <table>${W.length?`<tr><td>단어 테스트 (첫 시도)</td><td>${m.word}</td></tr>`:''}<tr><td>해석 자동 확인 (첫 녹음)</td><td>${m.auto}</td></tr><tr><td>해석 녹음 보냄</td><td>${m.ksent}</td></tr><tr><td>문장별 연습</td><td>${m.s1}회</td></tr><tr><td>자막 전체</td><td>${m.s2}회</td></tr><tr><td>무자막 전체</td><td>${m.s3}회</td></tr><tr><td>암기 확인</td><td>${m.s4}</td></tr><tr><td>전체 연습 녹음 (무작위 1회)</td><td>원장님께 보냄</td></tr></table>
+  <table>${W.length?`<tr><td>단어 테스트 (첫 시도)</td><td>${m.word}</td></tr>`:''}<tr><td>해석 자동 확인 (첫 녹음)</td><td>${m.auto}</td></tr><tr><td>해석 녹음 보냄</td><td>${m.ksent}</td></tr><tr><td>문장별 연습</td><td>${m.s1}회</td></tr><tr><td>자막 전체</td><td>${m.s2}회</td></tr><tr><td>무자막 전체</td><td>${m.s3}회</td></tr><tr><td>암기 확인</td><td>${m.s4}</td></tr><tr><td>전체 연습 녹음 (무작위 1회)</td><td>${st.retry3==='lost'?'보내지 못함':st.retry3?'아직 못 보냄':'원장님께 보냄'}</td></tr></table>
   <p class="tip" id="rep">${st.reported?'원장님께 기록을 보냈어요 ✓':'원장님께 기록을 보내는 중…'}</p>
   <div class="row" style="justify-content:center;margin-top:12px"><button class="ghost" id="back">암기 확인 다시 보기</button><button class="ghost" id="list">숙제 목록</button></div></div>`;
   document.getElementById('back').onclick=()=>{st.stage=4;save();render4()};
   document.getElementById('list').onclick=showLessons;
   if(false){const r=$('rep');sendAllM().then(ok=>{if(ok)return render();if(!done4()){r.textContent='암기 녹음 일부가 이 기기에 남아 있지 않아요. 암기 단계에서 빠진 문장만 다시 말해 주세요.';$('back').onclick=()=>{st.stage=4;save();render()}}else r.textContent='암기 녹음을 보내지 못했어요. 인터넷이 연결되면 이 화면을 다시 열어 주세요.'});return}
   if(!allSent()){const r=$('rep');r.textContent='해석 녹음을 원장님께 보내는 중…';sendAllK().then(ok=>{if(ok)return render();if(!doneK()){r.textContent='해석 녹음 일부가 이 기기에 남아 있지 않아요. 해석 단계에서 빠진 문장만 다시 녹음해 주세요.';$('back').textContent='해석 단계로';$('back').onclick=()=>{st.stage='k';save();render()}}else r.textContent='해석 녹음을 보내지 못했어요. 인터넷이 연결되면 이 화면을 다시 열어 주세요.'});return}
-  if(!st.reported)api({action:'done',id:LES.id,summary:m}).then(()=>{st.reported=true;save();const r=document.getElementById('rep');if(r)r.textContent='원장님께 기록을 보냈어요 ✓'}).catch(()=>{const r=document.getElementById('rep');if(r)r.textContent='기록을 보내지 못했어요. 인터넷이 연결되면 이 화면을 다시 열어 주세요.'});
+  const again=(t,f)=>{const r=$('rep');if(!r)return;r.innerHTML=esc(t)+' <button class="ghost" style="min-height:36px">다시 보내기</button>';r.querySelector('button').onclick=f};
+  if(st.retry3===true){sendRetry().then(ok=>{if(!$('rep'))return;if(ok)render();else again('전체 연습 녹음을 보내지 못했어요. 인터넷 연결을 확인해 주세요.',renderDone)});return}
+  if(!st.reported)api({action:'done',id:LES.id,summary:m}).then(()=>{st.reported=true;save();const r=$('rep');if(r)r.textContent='원장님께 기록을 보냈어요 ✓'}).catch(()=>again('기록을 보내지 못했어요. 인터넷 연결을 확인해 주세요.',renderDone));
 }
 
 function render(){
@@ -643,7 +659,7 @@ const $=id=>document.getElementById(id);
 function chrome(inLesson){$('steps').hidden=!inLesson;$('reset').hidden=!(inLesson&&ME&&ME.admin);$('who').hidden=!ME;if(ME)$('whoName').textContent=ME.name}
 const INAPP=/KAKAOTALK|NAVER\(inapp|BAND\/|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp/i.test(navigator.userAgent);
 function inappNote(){if(!INAPP)return '';const kakao=/KAKAOTALK/i.test(navigator.userAgent);
-  return `<div class="msg" style="background:#fff4d6;border-radius:12px;padding:10px 12px;margin:0 0 12px">⚠️ 카톡·밴드 같은 앱 안에서 열면 녹음이 안 될 수 있어요. <b>${IOS?'사파리':'인터넷 앱'}</b>로 열어 주세요.${kakao?`<div class="row" style="margin-top:8px"><a class="main" style="text-decoration:none;text-align:center;padding:10px 14px;border-radius:12px" href="kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}">${IOS?'사파리':'인터넷 앱'}로 열기</a></div>`:'<div style="margin-top:4px;font-size:13px">오른쪽 위(또는 아래) ⋯ 메뉴 → ‘다른 브라우저로 열기’</div>'}</div>`}
+  return `<div class="msg" style="background:#fff4d6;border-radius:12px;padding:10px 12px;margin:0 0 12px">⚠️ 카톡·밴드 같은 앱 안에서 열면 녹음이 안 될 수 있어요. <b>${IOS?'사파리':'인터넷 앱'}</b>${IOS?'로':'으로'} 열어 주세요.${kakao?`<div class="row" style="margin-top:8px"><a class="main" style="text-decoration:none;text-align:center;padding:10px 14px;border-radius:12px" href="kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}">${IOS?'사파리로':'인터넷 앱으로'} 열기</a></div><div style="margin-top:4px;font-size:13px">버튼이 안 되면: 오른쪽 위(또는 아래) ⋯ 메뉴 → ‘다른 브라우저로 열기’</div>`:'<div style="margin-top:4px;font-size:13px">오른쪽 위(또는 아래) ⋯ 메뉴 → ‘다른 브라우저로 열기’</div>'}</div>`}
 function showLogin(err){
   ME=null;LES=null;chrome(false);$('sub').textContent='이름과 번호로 들어와요';
   panel.innerHTML=`${inappNote()}<h2>들어가기</h2><p class="how">원장님께 받은 번호 4자리를 넣어요. 한 번 들어오면 이 기기에서는 다음부터 바로 열려요.</p>
@@ -669,7 +685,7 @@ async function openLesson(id){
     const [j,a]=await Promise.all([api({action:'lesson',id}),api({action:'audio',id})]);
     LES=j.lesson;S=LES.S;CH=S.map(x=>x.ch);KW=S.map(x=>x.kw);W=LES.W;ORDER=W.length?['w','k',1,2,3,4]:['k',1,2,3,4];
     const bin=atob(a.b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
-    au.src=URL.createObjectURL(new Blob([u8],{type:a.mime||'audio/mp4'}));au.load();ENV=null;makeEnv(u8);fails={};peek={};
+    au.src=URL.createObjectURL(new Blob([u8],{type:a.mime||'audio/mp4'}));au.load();ENV=null;makeEnv(u8);fails={};
     await new Promise(r=>{if(au.readyState>=1)r();else{au.onloadedmetadata=r;setTimeout(r,8000)}});
     if(!isFinite(au.duration)||au.duration<1)throw new Error('음원을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
     KEY=`yg-${ME.name}-${id}`;
@@ -682,7 +698,7 @@ async function openLesson(id){
     mBlob={};reciteBlob=null;
     if(j.progress==='RESET'){save();flush()}
     for(let k=0;k<S.length;k++)if(st.kOk[k]&&!st.kSent[k]){const b=await idbGet(kKey(k));if(b){kBlob[k]=b;kRec[k]=URL.createObjectURL(b)}else st.kOk[k]=false}
-    $('sub').textContent=`${LES.unit} · ${LES.title}`;chrome(true);render();if(AI.on)aiLoad();
+    $('sub').textContent=`${LES.unit} · ${LES.title}`;chrome(true);render();if(SIMD)aiLoad(); /* 전체 연습은 모든 기기에서 필요하므로 미리 받아 둠 */
   }catch(e){panel.innerHTML=`<p class="err">${esc(e.message.includes('fetch')?'인터넷 연결을 확인해 주세요.':e.message)}</p><div class="row"><button class="ghost" id="list">숙제 목록</button></div>`;$('list').onclick=()=>showLessons()}
 }
 $('other').onclick=()=>{bump();showLessons()};
