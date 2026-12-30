@@ -446,3 +446,4 @@ window.LESSON={
   }
  ]
 };
+(window.LESSONS=window.LESSONS||[]).push(window.LESSON);

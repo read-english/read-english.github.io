@@ -41,3 +41,4 @@ input{width:100%;font:22px Jua,sans-serif;padding:14px 18px;border:3px solid var
 .gap.ok{background:var(--leaf);box-shadow:none;color:#fff}.gap.no{background:#f6cfc5;box-shadow:inset 0 0 0 3px var(--go)}
 .cards{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}.cards button{background:var(--ink);color:#fff;border-radius:14px;padding:8px 18px;font:700 21px/1.3 Andika,sans-serif}.cards button:disabled{opacity:.22}.cards .wide{background:var(--go);font:22px Jua,sans-serif;padding:14px;border-radius:18px}
 .big-ko.long{font-size:20px}.long+.gaps{font-size:21px;line-height:2.05;margin-top:8px}.long+.gaps .gap{min-height:38px}.long~.cards{margin-top:14px;gap:8px}.long~.cards button:not(.wide){padding:6px 14px;font-size:19px}
+h2{font:700 23px/1.25 Andika,sans-serif;margin:14px 0 10px}h2 span{display:block;font-size:16px;font-weight:400;color:var(--soft)}h2~h2{margin-top:26px}.forest.home svg{width:3.6%}

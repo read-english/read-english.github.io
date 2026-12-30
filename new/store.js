@@ -1,6 +1,8 @@
 'use strict';
 /* 기기 안 저장: 녹음(rec), 진행 상황(state), 아직 못 보낸 결과(out) */
-const L=window.LESSON,mem=new Map();let db=null;
+/* L은 지금 하는 교재. 저장 이름에 L.id가 들어가서 교재마다 기록이 따로 남는다 */
+const LESSONS=window.LESSONS;let L=LESSONS[0];const withL=(l,f)=>{const o=L;L=l;try{return f()}finally{L=o}};
+const mem=new Map();let db=null;
 const openDB=()=>new Promise(r=>{try{const q=indexedDB.open('shadowing-app',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 async function load(){db=await openDB();if(!db)return;await new Promise(r=>{const c=db.transaction('kv').objectStore('kv').openCursor();
   c.onsuccess=()=>{const v=c.result;if(!v)return r();mem.set(v.key,v.value);v.continue()};c.onerror=()=>r()})}

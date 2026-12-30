@@ -1,12 +1,11 @@
 'use strict';
 const $app=document.getElementById('app'),$=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-L.whole=L.whole||10;
-const STEPS=[['word','단어','듣고 따라 말하고 뜻 고르기'],['mean','해석','우리말로 해석 녹음하기'],['line','문장별 쉐도잉',`한 문장씩 ${L.reps}번`],
-  ['full','전체 쉐도잉',`자막 보면서 ${L.whole}번`],['blind','전체 쉐도잉',`자막 없이 ${L.whole}번`],['memo','암기','빈칸 채우기']];
+const STEPS=[['word','단어','듣고 따라 말하고 뜻 고르기'],['mean','해석','우리말로 해석 녹음하기'],['line','문장별 쉐도잉',()=>`한 문장씩 ${L.reps}번`],
+  ['full','전체 쉐도잉',()=>`자막 보면서 ${L.whole}번`],['blind','전체 쉐도잉',()=>`자막 없이 ${L.whole}번`],['memo','암기','빈칸 채우기']];
 const isDone=(p,k)=>!!state(p,k).done,stepsDone=p=>STEPS.filter(x=>isDone(p,x[0])).length;
 const MSG={silent:'목소리가 안 들렸어요. 다시 해 볼까요?',short:'끝까지 말해 주세요.',long:'조금 조용한 곳에서 다시 해 볼까요?',mic:'마이크가 잠깐 멈췄어요. 다시 눌러 주세요.',leak:'이어폰을 꼭 껴 주세요. 소리가 밖으로 들려요.'};
-/* 반복 횟수는 lesson.js의 reps(문장별)와 whole(전체)에서 바꾼다 */
+/* 반복 횟수는 lesson 파일의 reps(문장별)와 whole(전체)에서 바꾼다 */
 const MAXTRY=1;  // 이만큼 다시 해도 걸리면 갇히지 않게 넘기고, 통과가 아니라 "원장님 확인"으로 남긴다. 아무 말(점수가 Judge.LOW보다 낮음)은 여기에 들지 않고 계속 다시 한다
 
 const tree=(on,grow)=>on?`<svg viewBox="0 0 40 56" class="${grow?'grow':''}" aria-hidden="true"><path d="M18 34h4v22h-4z" fill="#7a5230"/><circle cx="20" cy="17" r="15" fill="#2f8a57"/><circle cx="11" cy="28" r="10" fill="#3b9c66"/><circle cx="29" cy="28" r="10" fill="#267649"/></svg>`
@@ -19,17 +18,17 @@ function leave(off){run++;sink=null;stopPlay();if(off)micOff();if(clock){const{p
 function askName(){leave(true);$app.innerHTML=`<div class="say"><h1 class="kr">이름을 알려 주세요</h1><form id="f"><input id="nm" autocomplete="name" maxlength="20" aria-label="이름" placeholder="예: 김하늘" value="${esc(mem.get('name')||'')}"><button class="wide">시작하기</button></form></div>${forest([1,0,1,0,1])}`;
   $('f').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(v){put('name',v);home()}}}
 function home(){leave(true);if(!mem.get('name'))return askName();
-  $app.innerHTML=`<div class="top"><p class="where">${L.book} · ${L.unit}</p><button id="who">${esc(mem.get('name'))}</button></div><h1>${esc(L.title)}</h1><div class="grow1">`+
-  L.parts.map((p,i)=>{const d=stepsDone(i),n=STEPS.length;return `<button class="part ${d===n?'done':''}" data-p="${i}"><b>${p.name}</b><span>${n}단계 중 ${d}단계 했어요</span><span class="st">${d===n?'완료':d?'이어서':'시작'}</span></button>`}).join('')+
-  (badCode?`<p class="note">${NOTE_CODE}</p>`:window.SEND_URL&&unsent()?`<p class="note">선생님께 아직 못 보낸 숙제가 있어요. <button class="link" id="re">다시 보내기</button></p>`:window.SEND_URL&&L.parts.some((_,i)=>stepsDone(i))?'<p class="note">마친 숙제는 모두 선생님께 보냈어요.</p>':'')+
+  $app.innerHTML=`<div class="top"><p class="where">${L.book}</p><button id="who">${esc(mem.get('name'))}</button></div><div class="grow1">`+
+  LESSONS.map((l,j)=>withL(l,()=>`<h2>${esc(l.unit)}<span>${esc(l.title)}</span></h2>`+L.parts.map((p,i)=>{const d=stepsDone(i),n=STEPS.length;return `<button class="part ${d===n?'done':''}" data-l="${j}" data-p="${i}"><b>${l.unit} · ${p.name}</b><span>${n}단계 중 ${d}단계 했어요</span><span class="st">${d===n?'완료':d?'이어서':'시작'}</span></button>`}).join(''))).join('')+
+  (badCode?`<p class="note">${NOTE_CODE}</p>`:window.SEND_URL&&unsent()?`<p class="note">선생님께 아직 못 보낸 숙제가 있어요. <button class="link" id="re">다시 보내기</button></p>`:window.SEND_URL&&LESSONS.some(l=>withL(l,()=>L.parts.some((_,i)=>stepsDone(i))))?'<p class="note">마친 숙제는 모두 선생님께 보냈어요.</p>':'')+
   saveNote()+
-  `</div>${forest(L.parts.flatMap((_,i)=>STEPS.map(x=>isDone(i,x[0]))),-1,'home')}`;
+  `</div>${forest(LESSONS.flatMap(l=>withL(l,()=>L.parts.flatMap((_,i)=>STEPS.map(x=>isDone(i,x[0]))))),-1,'home')}`;
   $('who').onclick=askName;if($('re'))$('re').onclick=async()=>{await flush();home()};
-  $app.querySelectorAll('.part').forEach(b=>b.onclick=()=>part(+b.dataset.p))}
+  $app.querySelectorAll('.part').forEach(b=>b.onclick=()=>{L=LESSONS[+b.dataset.l];part(+b.dataset.p)})}
 function part(p,grow,note=''){leave();asrOn();   // 단어를 시작하기 전에 미리 받아 둔다
   const nx=STEPS.findIndex(x=>!isDone(p,x[0]));
-  $app.innerHTML=`<div class="top"><button id="back">← 처음으로</button></div><h1>${L.parts[p].name}</h1><div class="grow1">`+
-  STEPS.map((x,i)=>`<button class="step ${isDone(p,x[0])?'done':i===nx?'now':''}" data-i="${i}" ${nx>=0&&i>nx?'disabled':''}><b>${x[1]}</b><span>${x[2]}</span><span class="st">${isDone(p,x[0])?'했어요':i===nx?'시작':''}</span></button>`).join('')+
+  $app.innerHTML=`<div class="top"><button id="back">← 처음으로</button></div><h1>${L.unit} · ${L.parts[p].name}</h1><div class="grow1">`+
+  STEPS.map((x,i)=>`<button class="step ${isDone(p,x[0])?'done':i===nx?'now':''}" data-i="${i}" ${nx>=0&&i>nx?'disabled':''}><b>${x[1]}</b><span>${typeof x[2]==='string'?x[2]:x[2]()}</span><span class="st">${isDone(p,x[0])?'했어요':i===nx?'시작':''}</span></button>`).join('')+
   `${nx<0?'<p class="note">이 파트 숙제를 모두 마쳤어요!</p>':note?`<p class="note">${note}</p>`:''}${saveNote()}</div>${forest(STEPS.map(x=>isDone(p,x[0])),grow)}`;
   $('back').onclick=home;
   $app.querySelectorAll('.step').forEach(b=>b.onclick=()=>begin(p,+b.dataset.i))}
@@ -169,7 +168,7 @@ async function whole(p,k){const my=++run,ok=()=>my===run,P=L.parts[p],S=P.senten
   const hits=r=>r.sims.filter(v=>v>=Judge.PASS).length,good=r=>!!r.sims&&hits(r)>=LIMIT,junk=r=>r.sims.filter(v=>v<Judge.LOW).length*2>S.length;   // 절반 넘는 문장이 아무 말이면 아무 말로 본다
   // 통과한 녹음은 가장 나중 것만 남겨 저장 공간을 아낀다
   const trim=()=>{const a=all(),last=Math.max(...a.map(([,r])=>r.t));a.forEach(([key,r])=>{if(r.pcm&&r.t<last&&good(r))put(key,{...r,pcm:null})})};
-  const grade=async(key,limit)=>{const r=mem.get(key),h=await hear(r.pcm,limit);if(!h)return false;const q=mem.get(key);if(q===r){put(key,{...r,sims:S.map((x,i)=>r.out[i]?0:Judge.sentence(x.en,near(h,x)))});trim()}return true};
+  const grade=async(key,limit)=>{const r=mem.get(key),h=await hear(r.pcm,limit);if(!h)return false;const q=mem.get(key);if(q===r){put(key,{...r,sims:S.map((x,i)=>r.out[i]?0:Judge.sentence(x.en,near(h,x)))});if(ok())trim()}return true};
   const jobs=new Map();
   for(;;){
     if(cnt()<N){draw();await press('시작','이어폰을 끼고 시작을 눌러요')}
@@ -203,7 +202,7 @@ async function memo(p){const my=++run,ok=()=>my===run,S=L.parts[p].sentences,g={
   for(let i=g.at;i<S.length;i++){const x=S[i];let bad=0,busy=false;
     // 문장을 빈칸 앞, 뒤 글자로 나눈다
     const text=[],slots=[];let rest=x.en;for(const w of x.gaps){const at=rest.search(new RegExp(`\\b${w}\\b`));text.push(rest.slice(0,at));rest=rest.slice(at+w.length);slots.push({w,card:null,ok:false,no:false})}
-    const seen=new Set(x.gaps.map(low)),extra=[];for(const w of mix(S.flatMap(s=>s.gaps)))if(extra.length<(x.gaps.length>4?1:2)&&!seen.has(low(w))&&!low(x.en).includes(low(w))){seen.add(low(w));extra.push(w)}
+    const seen=new Set(x.gaps.map(low)),extra=[];for(const w of mix(S.flatMap(s=>s.gaps)))if(extra.length<(x.gaps.length>4?1:2)&&!seen.has(low(w))&&!x.gaps.some(y=>low(y).slice(0,4)===low(w).slice(0,4))&&!low(x.en).includes(low(w))){seen.add(low(w));extra.push(w)}
     const cards=mix([...x.gaps,...extra]);
     screen(p,`암기 · ${i+1}/${S.length}`,`<p class="ko big-ko ${x.en.length>70?'long':''}">${esc(x.ko)}</p><p class="en gaps" lang="en" id="gap"></p><div class="cards" lang="en" id="cards"></div>`,S.map((_,j)=>j<i));$('big').hidden=true;
     await new Promise(next=>{
