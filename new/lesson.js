@@ -4,6 +4,7 @@ window.LESSON={
  "unit": "Unit 9",
  "title": "The Mother of Trees",
  "reps": 5,
+ "whole": 10,
  "parts": [
   {
    "name": "Part 1",

@@ -15,6 +15,6 @@ function sentence(target,heard){const w=target.split(' '),m=Math.ceil(w.length/2
   const half=Math.min(inside(w.slice(0,m).join(' '),heard),inside(w.slice(m).join(' '),heard));
   const extra=norm(heard).length/norm(target).length;
   return Math.max(0,Math.min(full-(extra>2.5?.07:0),half<HALF?PASS-.01:1))}
-const PASS=.55,HALF=.4;
-g.Judge={inside,sentence,PASS,WORD:.4};
+const PASS=.55,HALF=.4,LOW=.45;   // LOW보다 낮으면 아무 말로 본다(엉뚱한 말의 약 95%가 이보다 낮고, 제대로 말한 합성 음성은 가장 낮아도 .67)
+g.Judge={inside,sentence,PASS,LOW,WORD:.4};
 })(typeof window==='undefined'?globalThis:window);
