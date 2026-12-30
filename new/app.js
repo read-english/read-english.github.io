@@ -3,7 +3,7 @@ const $app=document.getElementById('app'),$=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 L.whole=L.whole||10;
 const STEPS=[['word','단어','듣고 따라 말하고 뜻 고르기'],['mean','해석','우리말로 해석 녹음하기'],['line','문장별 쉐도잉',`한 문장씩 ${L.reps}번`],
-  ['full','전체 쉐도잉',`자막 보면서 ${L.whole}번`],['blind','전체 쉐도잉',`자막 없이 ${L.whole}번`],['memo','암기','외워서 말하기']];
+  ['full','전체 쉐도잉',`자막 보면서 ${L.whole}번`],['blind','전체 쉐도잉',`자막 없이 ${L.whole}번`],['memo','암기','빈칸 채우기']];
 const isDone=(p,k)=>!!state(p,k).done,stepsDone=p=>STEPS.filter(x=>isDone(p,x[0])).length;
 const MSG={silent:'목소리가 안 들렸어요. 다시 해 볼까요?',short:'끝까지 말해 주세요.',long:'조금 조용한 곳에서 다시 해 볼까요?',mic:'마이크가 잠깐 멈췄어요. 다시 눌러 주세요.',leak:'이어폰을 꼭 껴 주세요. 소리가 밖으로 들려요.'};
 /* 반복 횟수는 lesson.js의 reps(문장별)와 whole(전체)에서 바꾼다 */
@@ -40,7 +40,7 @@ function begin(p,i){const k=STEPS[i][0];leave();clock={p,k,t:Date.now()};asrOn()
 function complete(p,k,summary,pcm){
   const again=isDone(p,k),secs=Math.round((state(p,k).secs||0)+(clock?Math.min(1800,(Date.now()-clock.t)/1000):0));clock=null;
   const id=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'-'+k;
-  const saved=finishStep(p,k,{v:1,id,student:mem.get('name'),lesson:`${L.book} ${L.unit}`,part:L.parts[p].name,step:STEPS.findIndex(x=>x[0]===k)+1,again,secs,summary,at:new Date().toISOString(),wav:pcm?wavB64(pcm):''},{done:Date.now(),tries:0,hints:[],lineTries:{}});
+  const saved=finishStep(p,k,{v:1,id,student:mem.get('name'),lesson:`${L.book} ${L.unit}`,part:L.parts[p].name,step:STEPS.findIndex(x=>x[0]===k)+1,again,secs,summary,at:new Date().toISOString(),wav:pcm?wavB64(pcm):''},{done:Date.now(),tries:0,gap:null,lineTries:{}});
   part(p,STEPS.findIndex(x=>x[0]===k));const my=run;saved.then(good=>{if(!good&&run===my)part(p);flush()})}
 
 /* 계속 걸리는 아이를 원장님이 알 수 있게, 단계를 마치지 않은 채로 한 번 알린다 */
@@ -182,8 +182,7 @@ async function whole(p,k){const my=++run,ok=()=>my===run,P=L.parts[p],S=P.senten
       if(!ok())return;
       if(r.kind!=='ok'){await press('다시',MSG[r.kind]);continue}
       const key=addRec(p,k,0,{pcm:r.pcm,out:r.out,t:Date.now()},N);trim();jobs.set(key,grade(key,180000));   // 다음 번을 하는 동안 뒤에서 검사한다
-      if(cnt()<N){draw();const rest=await Promise.race([wait(2500).then(()=>0),new Promise(r=>ui('listen','쉬기',`${cnt()}번 했어요. 곧 이어서 시작해요.`,()=>r(1)))]);
-        if(rest&&ok())await press('시작','준비되면 시작을 눌러요')}}
+      if(cnt()<N){draw();ui('listen','좋아요!',`${cnt()}번 했어요`);await wait(1000)}}
     if(!ok())return;draw();ui('listen','확인 중','맞게 말했는지 확인하고 있어요');
     for(let fails=0,i=0;i<N;){const[key,r]=all()[i];if(r.sims||r.unk){i++;continue}
       const done=await(jobs.get(key)||grade(key,90000));jobs.delete(key);if(!ok())return;if(done||mem.get(key).sims)continue;
@@ -198,29 +197,31 @@ async function whole(p,k){const my=++run,ok=()=>my===run,P=L.parts[p],S=P.senten
     const items=back.map(([,r],i)=>[`다시 할 ${i+1}번째`,r.pcm,`${S.length}문장 중 ${hits(r)}문장`]);back.forEach(([key])=>del(key));
     await again(p,`${N}번 중 ${back.length}번만 다시 해요`,items,'다시 하기',bar(),n?TIP:'');if(!ok())return}}
 
-/* 6. 암기 */
-async function memo(p){const my=++run,ok=()=>my===run,S=L.parts[p].sentences,has=i=>recs(p,'memo',i,1).length>0,hints=new Set(state(p,'memo').hints||[]);
-  let help=new Set(),first=true;
-  for(;;){
-    for(let i;(i=S.findIndex((_,j)=>!has(j)))>=0;){
-      const x=S[i],hint=x.en.replace(/[A-Za-z’']+/g,w=>w[0]+'_'.repeat(Math.min(6,w.length-1)));
-      const draw=()=>{screen(p,`암기 · ${i+1}/${S.length}`,`<p class="ko big-ko">${esc(x.ko)}</p><p class="hint" id="hint" lang="en">${help.has(i)?esc(x.en):''}</p>${help.has(i)?'':'<button class="link" id="hb">힌트 보기</button>'}`,S.map((_,j)=>has(j)));
-        if($('hb'))$('hb').onclick=()=>{$('hint').textContent=hint;$('hb').remove();hints.add(i+1);setState(p,'memo',{hints:[...hints]})}};
-      draw();
-      try{if(first||help.has(i)){await press('시작',help.has(i)?'먼저 듣고 외운 다음 말해요':'우리말을 보고 영어로 말해요');if(!ok())return}first=false;await micOn();
-        if(help.has(i)){ui('listen','듣기','잘 들어 보세요');await playBuf(await buffer(x.audio));if(!ok())return;$('hint').textContent=''}}
-      catch(e){if(!ok())return;await press('다시',micErr(e));if(!ok())return;continue}
-      if(!ok())return;ui('speak','다 말했어요','영어로 말해 보세요',()=>finishNow&&finishNow());
-      const r=await take({need:x.dur*.25,endQuiet:1.8,giveUp:5,silentAfter:12,max:40,alive:ok,onLevel:level});if(!ok())return;
-      if(r.kind!=='ok'){await press('다시',MSG[r.kind]);if(!ok())return;continue}
-      const key=addRec(p,'memo',i,{pcm:r.pcm},1);check(key,x.en);ui('listen','좋아요!','');await wait(600);if(!ok())return}
-    screen(p,'암기','',S.map(()=>1));
-    if(!await judge(ok,S.map((x,i)=>[rk(p,'memo',i,0),x.en])))return;
-    const bad=S.map((_,i)=>i).filter(i=>!passed(mem.get(rk(p,'memo',i,0)))),t=state(p,'memo').tries||0;
-    if(!bad.length||t>=MAXTRY||bad.every(i=>mem.get(rk(p,'memo',i,0)).sim<0)){const h=[...hints].sort((a,b)=>a-b);const pcm=join16(S.map((_,i)=>mem.get(rk(p,'memo',i,0)).pcm));
-      return complete(p,'memo',(bad.length?`원장님 확인 필요: ${bad.map(i=>`${i+1}번(${pct(mem.get(rk(p,'memo',i,0)).sim)})`).join(', ')}`:t?`통과 (${t+1}번 만에)`:'통과')+(h.length?` / 힌트 본 문장: ${h.join(', ')}번`:''),pcm)}
-    setState(p,'memo',{tries:t+1});const items=bad.map(i=>[S[i].en,mem.get(rk(p,'memo',i,0)).pcm,'']);bad.forEach(i=>del(rk(p,'memo',i,0)));help=new Set(bad);
-await again(p,`${bad.length}문장만 다시 외워요`,items,'다시 하기',S.map((_,i)=>has(i)));if(!ok())return}}
+/* 6. 암기: 우리말을 보고 단어 카드를 눌러 빈칸을 채운다. 틀린 칸만 다시 한다 */
+async function memo(p){const my=++run,ok=()=>my===run,S=L.parts[p].sentences,g={at:0,miss:{},...state(p,'memo').gap},mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  const low=w=>w.toLowerCase();
+  for(let i=g.at;i<S.length;i++){const x=S[i];let bad=0,busy=false;
+    // 문장을 빈칸 앞, 뒤 글자로 나눈다
+    const text=[],slots=[];let rest=x.en;for(const w of x.gaps){const at=rest.search(new RegExp(`\\b${w}\\b`));text.push(rest.slice(0,at));rest=rest.slice(at+w.length);slots.push({w,card:null,ok:false,no:false})}
+    const seen=new Set(x.gaps.map(low)),extra=[];for(const w of mix(S.flatMap(s=>s.gaps)))if(extra.length<(x.gaps.length>4?1:2)&&!seen.has(low(w))&&!low(x.en).includes(low(w))){seen.add(low(w));extra.push(w)}
+    const cards=mix([...x.gaps,...extra]);
+    screen(p,`암기 · ${i+1}/${S.length}`,`<p class="ko big-ko ${x.en.length>70?'long':''}">${esc(x.ko)}</p><p class="en gaps" lang="en" id="gap"></p><div class="cards" lang="en" id="cards"></div>`,S.map((_,j)=>j<i));$('big').hidden=true;
+    await new Promise(next=>{
+      const draw=()=>{$('gap').innerHTML=slots.map((s,n)=>`${esc(text[n])}<button class="gap ${s.ok?'ok':s.no?'no':''}" data-n="${n}" ${s.ok?'disabled':''} aria-label="${s.card===null?`빈칸 ${n+1}`:esc(cards[s.card])}">${s.card===null?(bad>1?`${esc(s.w[0])}…`:'&nbsp;'):esc(cards[s.card])}</button>`).join('')+esc(rest);
+        $('cards').innerHTML=cards.map((w,n)=>`<button data-n="${n}" ${slots.some(s=>s.card===n)?'disabled':''}>${esc(w)}</button>`).join('');
+        $('gap').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(busy)return;slots[+b.dataset.n].card=null;draw()});
+        $('cards').querySelectorAll('button').forEach(b=>b.onclick=()=>put1(+b.dataset.n))};
+      const put1=n=>{const s=slots.find(s=>s.card===null);if(busy||!s)return;s.card=n;draw();if(slots.every(s=>s.card!==null))mark()};
+      const mark=async()=>{busy=true;slots.forEach(s=>{s.ok=cards[s.card]===s.w;s.no=!s.ok});const no=slots.filter(s=>s.no);
+        if(no.length){bad++;g.miss[i]=[...new Set([...(g.miss[i]||[]),...no.map(s=>s.w)])];setState(p,'memo',{gap:g});draw();$('msg').textContent='빨간 칸만 다시 채워 봐요.';await wait(1100);if(!ok())return;
+          no.forEach(s=>{s.card=null;s.no=false});busy=false;return draw()}
+        g.at=i+1;setState(p,'memo',{gap:g});draw();$('msg').textContent='맞았어요!';
+        $('cards').innerHTML=`<button class="wide" id="nx">${i+1<S.length?'다음':'마치기'}</button>`;$('nx').onclick=()=>{stopPlay();next()};
+        try{await ctxOn();const b=await buffer(x.audio);if(ok()&&g.at===i+1&&$('nx'))playBuf(b)}catch(e){}};   // 완성한 문장을 들려준다. 못 들려줘도 넘어갈 수 있다
+      draw();$('msg').textContent='단어를 눌러 빈칸을 채워요'});
+    if(!ok())return}
+  const m=Object.keys(g.miss).map(Number).sort((a,b)=>a-b);
+  complete(p,'memo',m.length?`빈칸 채우기 완료 (한 번에 맞힘 ${S.length-m.length}/${S.length}문장) / 틀렸다가 맞힌 단어: ${m.map(i=>`${i+1}번 ${g.miss[i].join(', ')}`).join(' / ')}`:'빈칸 채우기 완료 (모두 한 번에 맞힘)')}
 
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(mic||playing)){const m=clock;if(m){part(m.p,-1,'다른 화면에 다녀와서 잠깐 멈췄어요. 하던 곳부터 이어서 할 수 있어요.')}micOff()}});
 window.addEventListener('online',flush);

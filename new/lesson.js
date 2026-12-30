@@ -17,6 +17,11 @@ window.LESSON={
      "at": [
       0.12,
       4.06
+     ],
+     "gaps": [
+      "actions",
+      "protect",
+      "environment"
      ]
     },
     {
@@ -27,6 +32,11 @@ window.LESSON={
      "at": [
       5.02,
       8.49
+     ],
+     "gaps": [
+      "showed",
+      "how",
+      "true"
      ]
     },
     {
@@ -37,6 +47,11 @@ window.LESSON={
      "at": [
       9.21,
       11.89
+     ],
+     "gaps": [
+      "called",
+      "mother",
+      "trees"
      ]
     },
     {
@@ -47,6 +62,10 @@ window.LESSON={
      "at": [
       13.46,
       17.91
+     ],
+     "gaps": [
+      "was",
+      "born"
      ]
     },
     {
@@ -57,6 +76,10 @@ window.LESSON={
      "at": [
       19.16,
       21.29
+     ],
+     "gaps": [
+      "village",
+      "forest"
      ]
     },
     {
@@ -67,6 +90,10 @@ window.LESSON={
      "at": [
       22.38,
       24.49
+     ],
+     "gaps": [
+      "loved",
+      "forest"
      ]
     },
     {
@@ -77,6 +104,13 @@ window.LESSON={
      "at": [
       25.33,
       34.05
+     ],
+     "gaps": [
+      "time",
+      "barely",
+      "study",
+      "parents",
+      "school"
      ]
     }
    ],
@@ -130,6 +164,10 @@ window.LESSON={
      "at": [
       0.12,
       2.37
+     ],
+     "gaps": [
+      "smart",
+      "diligent"
      ]
     },
     {
@@ -140,6 +178,10 @@ window.LESSON={
      "at": [
       3.32,
       6.23
+     ],
+     "gaps": [
+      "continued",
+      "studying"
      ]
     },
     {
@@ -150,6 +192,11 @@ window.LESSON={
      "at": [
       7.33,
       12.12
+     ],
+     "gaps": [
+      "away",
+      "destroyed",
+      "forest"
      ]
     },
     {
@@ -160,6 +207,11 @@ window.LESSON={
      "at": [
       12.89,
       15.63
+     ],
+     "gaps": [
+      "sold",
+      "land",
+      "coffee"
      ]
     },
     {
@@ -170,6 +222,11 @@ window.LESSON={
      "at": [
       16.56,
       20.31
+     ],
+     "gaps": [
+      "came",
+      "back",
+      "shocked"
      ]
     },
     {
@@ -180,6 +237,11 @@ window.LESSON={
      "at": [
       21.72,
       23.75
+     ],
+     "gaps": [
+      "trees",
+      "cut",
+      "down"
      ]
     },
     {
@@ -190,6 +252,11 @@ window.LESSON={
      "at": [
       24.63,
       27.98
+     ],
+     "gaps": [
+      "grow",
+      "crops",
+      "themselves"
      ]
     }
    ],
@@ -244,6 +311,11 @@ window.LESSON={
      "at": [
       0.12,
       2.98
+     ],
+     "gaps": [
+      "taught",
+      "plant",
+      "trees"
      ]
     },
     {
@@ -254,6 +326,11 @@ window.LESSON={
      "at": [
       3.89,
       6.12
+     ],
+     "gaps": [
+      "Millions",
+      "trees",
+      "planted"
      ]
     },
     {
@@ -264,6 +341,11 @@ window.LESSON={
      "at": [
       7.04,
       9.39
+     ],
+     "gaps": [
+      "became",
+      "forest",
+      "again"
      ]
     },
     {
@@ -274,6 +356,11 @@ window.LESSON={
      "at": [
       10.78,
       15.61
+     ],
+     "gaps": [
+      "called",
+      "project",
+      "Movement"
      ]
     },
     {
@@ -284,6 +371,11 @@ window.LESSON={
      "at": [
       16.65,
       20.48
+     ],
+     "gaps": [
+      "countries",
+      "joined",
+      "movement"
      ]
     },
     {
@@ -294,6 +386,10 @@ window.LESSON={
      "at": [
       21.69,
       25.48
+     ],
+     "gaps": [
+      "improved",
+      "environment"
      ]
     },
     {
@@ -304,6 +400,12 @@ window.LESSON={
      "at": [
       26.46,
       34.24
+     ],
+     "gaps": [
+      "became",
+      "first",
+      "win",
+      "Prize"
      ]
     }
    ],
