@@ -23,12 +23,13 @@ async function commit(id){const x=pending.get(id);if(!x)return true;
   return false}
 function finishStep(p,step,out,st){const x={out,ok:'out/'+out.id,k2:sk(p,step),v:{...state(p,step),...st},ks:[...mem.keys()].filter(k=>k.startsWith(`rec/${L.id}/${p}/${step}/`))};
   mem.set(x.ok,out);mem.set(x.k2,x.v);pending.set(out.id,x);return commit(out.id)}
-let sending=false,badCode=false;   // badCode: 선생님이 보낸 링크로 열지 않아 받아 주지 않음
+let sending=false,more=false,badCode=false;   // badCode: 선생님이 보낸 링크로 열지 않아 받아 주지 않음
 async function flush(){for(const id of [...pending.keys()])await commit(id);
-  if(!window.SEND_URL||sending)return;sending=true;badCode=false;
+  if(!window.SEND_URL)return;if(sending){more=true;return}   // 보내는 중에 마친 숙제는 이번 전송이 끝나면 이어서 보낸다
+  sending=true;badCode=false;
   for(const k of [...mem.keys()].filter(k=>k.startsWith('out/')).sort())try{   // 하나가 실패해도 나머지는 계속 보낸다
     const c=new AbortController(),t=setTimeout(()=>c.abort(),90000);
     const r=await fetch(window.SEND_URL,{method:'POST',body:JSON.stringify({...mem.get(k),code:mem.get('code')||''}),signal:c.signal});   // 본문이 text/plain이라 사전 요청이 없다
     const j=await r.json();clearTimeout(t);if(j.ok){pending.delete(k.slice(4));del(k)}else if(j.error==='code')badCode=true}catch(e){}
-  sending=false}
+  sending=false;if(more){more=false;return flush()}}
 const unsent=()=>[...mem.keys()].filter(k=>k.startsWith('out/')).length;
